@@ -4,7 +4,7 @@ export type ClientOptions = {
     baseUrl: `${string}://${string}/api` | (string & {});
 };
 
-export type Base64Output = string;
+export type Base64 = string;
 
 /**
  * CompoundImage
@@ -26,11 +26,11 @@ export type CompoundImage = {
      * Mimetype
      */
     mimeType: string;
-    data: Base64Output;
+    data: Base64;
     /**
      * Styles
      */
-    styles: Array<Base64Output>;
+    styles: Array<Base64>;
 };
 
 /**
@@ -57,7 +57,7 @@ export type EntityValidationError = {
  * GenerateRequestBody
  */
 export type GenerateRequestBody = {
-    latent?: ApiTypesBase641 | null;
+    latent?: Base64 | null;
 };
 
 /**
@@ -102,6 +102,10 @@ export type Model = {
      */
     labels: Array<string> | null;
     /**
+     * Maxstyles
+     */
+    maxStyles: number;
+    /**
      * Width
      */
     width: number;
@@ -117,7 +121,23 @@ export type Model = {
      * Mimetype
      */
     mimeType: string;
-    example: Base64Output;
+    /**
+     * Samples
+     */
+    samples: Array<ModelImageExample>;
+};
+
+/**
+ * ModelImageExample
+ */
+export type ModelImageExample = {
+    /**
+     * Label
+     */
+    label: string | null;
+    latent: Base64;
+    style: Base64;
+    data: Base64;
 };
 
 /**
@@ -145,7 +165,7 @@ export type ReconstructionRequestBody = {
     /**
      * Styles
      */
-    styles: Array<ApiTypesBase642>;
+    styles: Array<Base64>;
 };
 
 /**
@@ -178,8 +198,8 @@ export type SimpleImage = {
      * Mimetype
      */
     mimeType: string;
-    data: Base64Output;
-    style: Base64Output;
+    data: Base64;
+    style: Base64;
 };
 
 /**
@@ -202,18 +222,14 @@ export type SimplePureImage = {
      * Mimetype
      */
     mimeType: string;
-    data: Base64Output;
-    style: Base64Output;
+    data: Base64;
+    style: Base64;
     /**
      * Label
      */
     label: string | null;
-    latent: Base64Output;
+    latent: Base64;
 };
-
-export type ApiTypesBase641 = string;
-
-export type ApiTypesBase642 = string;
 
 export type RootData = {
     body?: never;

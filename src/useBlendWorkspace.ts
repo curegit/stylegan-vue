@@ -1,0 +1,163 @@
+import { computed, type Ref, shallowRef } from "vue";
+import { runModelBlend, runModelGenerate, runModelMix } from "./call";
+import { useGenerationGrid } from "./useGenerationGrid";
+import { hasBlendStyle, mixStyleLimit } from "./workspace";
+
+type Source = "generated" | "blended";
+type BlendMaterial = { id: string; source: Source; image: SimpleImage & { style: string } };
+type MixMaterial = { key: string; id: string; source: Source; image: SimpleImage & { style: string } };
+export const maxBlendMaterials = 20;
+
+function newKey() {
+  return crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join("-");
+}
+
+export function useBlendWorkspace(initial: WorkspaceState, modelWidth: Ref<number | undefined>) {
+  const generated = useGenerationGrid(initial.data.generated.default, "Generation");
+  const blended = useGenerationGrid(initial.data.blended, "Blend");
+  const mixed = useGenerationGrid(initial.data.mixed, "Mix");
+  const galleries = { generated, blended };
+  const materials = shallowRef<BlendMaterial[]>([]);
+  const mixMaterials = shallowRef<MixMaterial[]>([]);
+  const styleLimit = computed(() => mixStyleLimit(modelWidth.value));
+
+  function offerBlend(source: Source) {
+    const additions: BlendMaterial[] = [];
+    for (const { id, image } of galleries[source].selected.value) {
+      if (!hasBlendStyle(image)) return { additions: [], hint: "An image without a style cannot be sent to Blend." };
+      if (!materials.value.some((m) => m.source === source && m.id === id)) additions.push({ id, source, image });
+    }
+    if (materials.value.length + additions.length > maxBlendMaterials) {
+      return { additions: [], hint: `Blend accepts up to ${maxBlendMaterials} materials. Remove some or select fewer images.` };
+    }
+    const hint = !additions.length && galleries[source].selected.value.length ? "Already in Blend Studio." : "";
+    return { additions, hint };
+  }
+
+  function offerMix(source: Source) {
+    const selected = galleries[source].selected.value;
+    if (!selected.length) return { additions: [] as MixMaterial[], hint: "" };
+    const limit = styleLimit.value;
+    if (limit === undefined) {
+      return { additions: [] as MixMaterial[], hint: "Mix needs the model width to compute the style limit." };
+    }
+    const additions: MixMaterial[] = [];
+    for (const { id, image } of selected) {
+      if (!hasBlendStyle(image)) return { additions: [], hint: "An image without a style cannot be sent to Mix." };
+      if (!mixMaterials.value.some((m) => m.source === source && m.id === id)) additions.push({ key: newKey(), id, source, image });
+    }
+    if (mixMaterials.value.length + additions.length > limit) {
+      return { additions: [], hint: `Mix accepts up to ${limit} styles for this model. Remove some or select fewer images.` };
+    }
+    const hint = !additions.length && selected.length ? "Already in Mix Studio. Use Duplicate to repeat a style." : "";
+    return { additions, hint };
+  }
+
+  const blendOffers = { generated: computed(() => offerBlend("generated")), blended: computed(() => offerBlend("blended")) };
+  const mixOffers = { generated: computed(() => offerMix("generated")), blended: computed(() => offerMix("blended")) };
+  /** Keep the old name for Blend callers while Mix uses mixOffers. */
+  const offers = blendOffers;
+
+  function send(source: Source, target: "blend" | "mix" = "blend") {
+    if (target === "mix") {
+      const { additions } = mixOffers[source].value;
+      if (additions.length) mixMaterials.value = [...mixMaterials.value, ...additions];
+      return;
+    }
+    const { additions } = blendOffers[source].value;
+    if (additions.length) materials.value = [...materials.value, ...additions];
+  }
+
+  function removeMaterial(source: Source, id: string) {
+    materials.value = materials.value.filter((m) => m.source !== source || m.id !== id);
+  }
+
+  function removeMixMaterial(key: string) {
+    mixMaterials.value = mixMaterials.value.filter((m) => m.key !== key);
+  }
+
+  function moveMixMaterial(key: string, delta: -1 | 1) {
+    const index = mixMaterials.value.findIndex((m) => m.key === key);
+    const next = index + delta;
+    if (index < 0 || next < 0 || next >= mixMaterials.value.length) return;
+    const copy = mixMaterials.value.slice();
+    [copy[index], copy[next]] = [copy[next], copy[index]];
+    mixMaterials.value = copy;
+  }
+
+  function duplicateMixMaterial(key: string) {
+    const limit = styleLimit.value;
+    if (limit === undefined || mixMaterials.value.length >= limit) return;
+    const index = mixMaterials.value.findIndex((m) => m.key === key);
+    if (index < 0) return;
+    const copy = { ...mixMaterials.value[index], key: newKey() };
+    mixMaterials.value = [...mixMaterials.value.slice(0, index + 1), copy, ...mixMaterials.value.slice(index + 1)];
+  }
+
+  function deleteSelected(source: Source) {
+    const gallery = galleries[source];
+    const deleted = new Set(gallery.selected.value.map((cell) => cell.id));
+    materials.value = materials.value.filter((m) => m.source !== source || !deleted.has(m.id));
+    mixMaterials.value = mixMaterials.value.filter((m) => m.source !== source || !deleted.has(m.id));
+    gallery.deleteSelected();
+  }
+
+  function generate() {
+    generated.submit((signal) => runModelGenerate(initial.modelId, undefined, undefined, true, signal));
+  }
+
+  function runBlend() {
+    if (materials.value.length < 1 || materials.value.length > maxBlendMaterials) return;
+    // Capture strings, not gallery IDs: editing the studio or deleting a source must not change a queued request or its retry.
+    const styles = materials.value.map((m) => m.image.style);
+    blended.submit((signal) => runModelBlend(initial.modelId, styles, undefined, true, signal));
+  }
+
+  function runMix() {
+    const limit = styleLimit.value;
+    if (limit === undefined || mixMaterials.value.length < 1 || mixMaterials.value.length > limit) return;
+    const styles = mixMaterials.value.map((m) => m.image.style);
+    mixed.submit((signal) => runModelMix(initial.modelId, styles, undefined, true, signal));
+  }
+
+  function snapshot(): WorkspaceState {
+    const data = { ...initial.data, generated: { ...initial.data.generated, default: generated.snapshot() } };
+    if (initial.data.blended || blended.ready.value.length) data.blended = blended.snapshot();
+    if (initial.data.mixed || mixed.ready.value.length) data.mixed = mixed.snapshot();
+    return { ...initial, data };
+  }
+
+  return {
+    generated,
+    blended,
+    mixed,
+    materials,
+    mixMaterials,
+    styleLimit,
+    offers,
+    blendOffers,
+    mixOffers,
+    generate,
+    send,
+    removeMaterial,
+    removeMixMaterial,
+    moveMixMaterial,
+    duplicateMixMaterial,
+    deleteSelected,
+    runBlend,
+    runMix,
+    snapshot,
+    dirty: computed(() => generated.dirty.value || blended.dirty.value || mixed.dirty.value),
+    pending: computed(() => generated.pending.value || blended.pending.value || mixed.pending.value),
+    markSaved() {
+      generated.markSaved();
+      blended.markSaved();
+      mixed.markSaved();
+    },
+    cancel() {
+      generated.cancel();
+      blended.cancel();
+      mixed.cancel();
+    },
+  };
+}

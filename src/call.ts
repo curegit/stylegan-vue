@@ -1,6 +1,7 @@
 import { blend, generate, mix, models } from "./client";
 import type { GenerateData, Model } from "./client";
 import { client } from "./client/client.gen";
+import { createModelQueue } from "./modelQueue";
 
 const apiLocation = import.meta.env.VITE_STYLEGAN_API || "https://stylegan.mermaid.blue/api";
 
@@ -30,32 +31,19 @@ async function getModelsDict() {
   }, {});
 }
 
-let prevModelCall: Promise<void> = Promise.resolve();
+const runModel = createModelQueue();
+const modelTimeoutMs = 60_000;
 
-function runSerial<T>(task: () => Promise<T>, timeoutMs: number, serial: boolean): Promise<T> {
-  let release = () => {};
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  const waitPrev = serial ? prevModelCall : Promise.resolve();
-  prevModelCall = gate;
-  const run = waitPrev.then(task).finally(release);
-  const timeout = new Promise<never>((_, reject) => {
-    setTimeout(reject, timeoutMs);
-  });
-  return Promise.race([run, timeout]).finally(release);
+function runModelGenerate(model_id: string, query?: GenerateData["query"], timeoutMs = modelTimeoutMs, serial = true, session?: AbortSignal) {
+  return runModel((signal) => generate({ path: { model_id }, query, signal }), timeoutMs, serial, session);
 }
 
-function runModelGenerate(model_id: string, query: GenerateData["query"] = undefined, timeoutMs: number = 5000, serial: boolean = true) {
-  return runSerial(() => generate({ path: { model_id }, query }), timeoutMs, serial);
+function runModelBlend(model_id: string, styles: string[], timeoutMs = modelTimeoutMs, serial = true, session?: AbortSignal) {
+  return runModel((signal) => blend({ path: { model_id }, body: { styles }, signal }), timeoutMs, serial, session);
 }
 
-function runModelBlend(model_id: string, styles: string[], timeoutMs: number = 5000, serial: boolean = true) {
-  return runSerial(() => blend({ path: { model_id }, body: { styles } }), timeoutMs, serial);
-}
-
-function runModelMix(model_id: string, styles: string[], timeoutMs: number = 5000, serial: boolean = true) {
-  return runSerial(() => mix({ path: { model_id }, body: { styles } }), timeoutMs, serial);
+function runModelMix(model_id: string, styles: string[], timeoutMs = modelTimeoutMs, serial = true, session?: AbortSignal) {
+  return runModel((signal) => mix({ path: { model_id }, body: { styles }, signal }), timeoutMs, serial, session);
 }
 
 export { apiLocation, client, getModels, getModelsDict, runModelGenerate, runModelBlend, runModelMix };

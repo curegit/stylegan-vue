@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { onBeforeUnmount, onMounted, ref } from "vue";
 import type { Model } from "../client";
 import { getModels } from "../call";
 import { dataurl } from "../utils";
+import { parseWorkspace } from "../workspace";
 import ItemCard from "../components/ThumbnailCard.vue";
 import LoadingIndicator from "../components/LoadingIndicator.vue";
 
@@ -11,38 +12,61 @@ const props = defineProps<{
   updater: (state: WorkspaceState) => void;
 }>();
 
-type Error = null;
+const models = ref<Model[] | null>();
+const importError = ref("");
+let readId = 0;
+let active = true;
 
-const models = ref<Model[] | Error | undefined>(undefined);
-
-function upload(event: Event): void {
+async function upload(event: Event): Promise<void> {
   const fileInput = event.currentTarget;
-  if (fileInput instanceof HTMLInputElement && fileInput.files !== null) {
-    const [file] = fileInput.files;
-    if (file) {
-      const reader = new FileReader();
-      reader.addEventListener("load", () => {
-        const str = reader.result as string;
-        const obj = JSON.parse(str);
-        props.updater(obj);
-      });
-      reader.readAsText(file);
-    }
+  if (!(fileInput instanceof HTMLInputElement)) return;
+  const file = fileInput.files?.[0];
+  if (!file) return;
+  const id = ++readId;
+  fileInput.value = ""; // Permit retrying the same file.
+  importError.value = "";
+
+  let text: string;
+  try {
+    text = await file.text();
+  } catch {
+    if (id === readId) importError.value = "Could not read the selected file.";
+    return;
   }
+  if (id !== readId) return;
+  let state: WorkspaceState;
+  try {
+    state = parseWorkspace(text);
+  } catch (error) {
+    importError.value = error instanceof Error ? error.message : "Could not load the workspace.";
+    return;
+  }
+  props.updater(state);
 }
 
 const loadingMinDelayMs = 800;
 const timeoutMs = 5000;
+let modelTimer: number;
 
-(async () => {
-  await new Promise((r) => setTimeout(r, loadingMinDelayMs));
-  const timeoutPromise = new Promise<never>((_, reject) => setTimeout(reject, timeoutMs));
-  const modelsPromise = await Promise.race([getModels(), timeoutPromise]).then(
-    (models) => models,
-    (error) => (console.error(error), null),
-  );
-  models.value = modelsPromise;
-})();
+onMounted(() => {
+  modelTimer = window.setTimeout(async () => {
+    modelTimer = window.setTimeout(() => (models.value = null), timeoutMs);
+    try {
+      const list = await getModels();
+      if (active && models.value === undefined) models.value = list;
+    } catch {
+      if (active) models.value = null;
+    } finally {
+      window.clearTimeout(modelTimer);
+    }
+  }, loadingMinDelayMs);
+});
+
+onBeforeUnmount(() => {
+  active = false;
+  ++readId;
+  window.clearTimeout(modelTimer);
+});
 </script>
 
 <template>
@@ -59,9 +83,10 @@ const timeoutMs = 5000;
           </ItemCard>
         </li>
       </ul>
-      <h2>Load Workspace</h2>
-      <input type="file" @change="upload" />
     </div>
+    <h2><label for="workspace-file">Load Workspace</label></h2>
+    <input id="workspace-file" type="file" accept=".json,application/json" @change="upload" />
+    <p v-if="importError" role="alert">{{ importError }}</p>
   </main>
 </template>
 

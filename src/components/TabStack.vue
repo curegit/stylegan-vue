@@ -47,7 +47,9 @@ const clipPathRightId = `clip-path-right-${useId()}`;
     <nav class="tab-bar">
       <ul class="tabs">
         <li v-for="(_, key) in $slots" :key="key" :class="['tab', { active: isActive(key.toString()) }]">
-          <a class="tab-label" @click="activatedTabKey = key.toString()">{{ customTitles[key] ?? key }}</a>
+          <button type="button" class="tab-label" :aria-pressed="isActive(key.toString())" @click="activatedTabKey = key.toString()">
+            {{ customTitles[key] ?? key }}
+          </button>
         </li>
       </ul>
     </nav>
@@ -104,8 +106,11 @@ svg {
   display: block;
   position: relative;
 
-  a {
+  button {
     display: block;
+    border: 0;
+    font: inherit;
+    color: inherit;
     padding: 6px 24px;
     border-top-left-radius: var(--radius);
     border-top-right-radius: var(--radius);
@@ -114,7 +119,7 @@ svg {
     cursor: pointer;
   }
 
-  a:before {
+  button:before {
     content: "";
     position: absolute;
     width: var(--radius-concave);
@@ -126,7 +131,7 @@ svg {
     pointer-events: none;
   }
 
-  a:after {
+  button:after {
     content: "";
     position: absolute;
     width: var(--radius-concave);
@@ -142,18 +147,18 @@ svg {
 .tabs .active {
   z-index: 10;
 
-  a {
+  button {
     background: var(--active-tab-color);
     cursor: auto;
   }
 
-  a:before {
+  button:before {
     background: var(--active-tab-color);
     pointer-events: revert;
     cursor: auto;
   }
 
-  a:after {
+  button:after {
     background: var(--active-tab-color);
     pointer-events: revert;
     cursor: auto;

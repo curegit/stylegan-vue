@@ -1,120 +1,233 @@
 <script setup lang="ts">
-import { ref } from "vue";
-
-import { getModelsDict, runModelGenerate } from "../call";
+import { computed, onScopeDispose, ref, watch } from "vue";
+import { getModelsDict } from "../call";
 import { dataurl, now } from "../utils";
-import ImageGrid from "../components/ImageGrid.vue";
-
-import HorizontalSplitter from "../components/HorizontalSplitter.vue";
-
-import ComputingIndicator from "../components/ComputingIndicator.vue";
-
+import { maxBlendMaterials, useBlendWorkspace } from "../useBlendWorkspace";
+import ResultGallery from "../components/ResultGallery.vue";
 import TabStack from "../components/TabStack.vue";
 
-const props = defineProps<{
-  state: WorkspaceState;
-  updater: (s: WorkspaceState) => void;
-}>();
+const props = defineProps<{ state: WorkspaceState }>();
+const emit = defineEmits<{ close: [] }>();
+
+function fallbackWidth(state: WorkspaceState) {
+  for (const group of [state.data.generated.default, state.data.blended, state.data.mixed]) {
+    const image = Object.values(group?.images ?? {})[0];
+    if (image) return image.width;
+  }
+  return undefined;
+}
+
+const modelWidth = ref<number | undefined>(fallbackWidth(props.state));
+const {
+  generated,
+  blended,
+  mixed,
+  materials,
+  mixMaterials,
+  styleLimit,
+  blendOffers,
+  mixOffers,
+  dirty,
+  pending,
+  generate,
+  send,
+  removeMaterial,
+  removeMixMaterial,
+  moveMixMaterial,
+  duplicateMixMaterial,
+  deleteSelected,
+  runBlend,
+  runMix,
+  snapshot,
+  markSaved,
+  cancel,
+} = useBlendWorkspace(props.state, modelWidth);
+
+function gallerySends(source: "generated" | "blended") {
+  const blend = blendOffers[source].value;
+  const mix = mixOffers[source].value;
+  return [
+    { id: "blend", label: "Send to Blend", enabled: !!blend.additions.length, hint: blend.hint },
+    { id: "mix", label: "Send to Mix", enabled: !!mix.additions.length, hint: mix.hint },
+  ];
+}
+
+const tabTitles = computed(() => ({
+  generate: "Generate",
+  studio: `Blend Studio (${materials.value.length})`,
+  results: `Blend Results (${blended.cells.value.length})`,
+  mixStudio: `Mix Studio (${mixMaterials.value.length})`,
+  mixResults: `Mix Results (${mixed.cells.value.length})`,
+}));
 
 const stamp = now();
 const modelLabel = ref(props.state.modelId);
-const filename = ref(`${modelLabel.value}-${stamp}`);
-let filenameTouched = false;
+const customFilename = ref<string | null>(null);
+const filename = computed({
+  get: () => customFilename.value ?? `${modelLabel.value}-${stamp}`,
+  set: (value: string) => (customFilename.value = value),
+});
+void getModelsDict()
+  .then((models) => {
+    const model = models[props.state.modelId];
+    modelLabel.value = model?.name || props.state.modelId;
+    if (typeof model?.width === "number") modelWidth.value = model.width;
+  })
+  .catch(() => {
+    /* An offline workspace can still be downloaded using its model ID. */
+  });
 
-void getModelsDict().then((models) => {
-  const name = models[props.state.modelId]?.name;
-  if (name && !filenameTouched) {
-    modelLabel.value = name;
-    filename.value = `${name}-${stamp}`;
+const downloadError = ref("");
+function download() {
+  downloadError.value = "";
+  try {
+    const blob = new Blob([JSON.stringify(snapshot(), null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    try {
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${filename.value.trim() || `${modelLabel.value}-${now()}`}.json`;
+      link.click();
+      markSaved();
+    } finally {
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+    }
+  } catch {
+    downloadError.value = "Could not download the workspace. Please try again.";
   }
+}
+
+const title = document.title;
+watch(dirty, (value) => (document.title = value ? `*${title}` : title));
+const hasWork = computed(() => dirty.value || pending.value);
+function warnBeforeUnload(event: BeforeUnloadEvent) {
+  event.preventDefault();
+  event.returnValue = true;
+}
+watch(
+  hasWork,
+  (value) => {
+    if (value) window.addEventListener("beforeunload", warnBeforeUnload);
+    else window.removeEventListener("beforeunload", warnBeforeUnload);
+  },
+  { flush: "sync" },
+);
+onScopeDispose(() => {
+  window.removeEventListener("beforeunload", warnBeforeUnload);
+  document.title = title;
 });
 
-function uuid() {
-  return URL.createObjectURL(new Blob()).slice(-36);
+function reset() {
+  if (hasWork.value && !window.confirm("Reset this workspace? Unsaved changes and pending generations will be discarded.")) return;
+  cancel();
+  emit("close");
 }
 
-const generate_new_image = async () => {
-  const task = runModelGenerate(props.state.modelId);
-
-  gen_pending.value.push(task);
-  const { data } = await task;
-
-  if (data) {
-    const s = props.state;
-
-    s.data.generated.default.images[uuid()] = data;
-    gen_pending.value = gen_pending.value.filter((x) => x !== task);
-    props.updater(s);
-  }
-};
-
-function download_workspace(): void {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(props.state, null, 2)], { type: "application/json" }));
-  a.download = `${filename.value || `${modelLabel.value}-${now()}`}.json`;
-  a.dispatchEvent(new MouseEvent("click"));
-}
-
-const set_filename = () => {
-  filenameTouched = true;
-};
-
-const array = ref<Record<string, string | number>>({ あああああ: "ああああ", null: 111, iiii: 1111, pppp: "23344" });
-
-function dict<T>(pairs: Array<[string | number, T]>) {
-  return pairs.map(([k, v]) => ({ [k]: v })).reduce((l, r) => Object.assign(l, r), {});
-}
-
-//onst gens = computed(() => dict(props.state.data.generated.default.images.map((x, i) => [i, { src: dataurl(x.data, x.mimeType) }])));
-
-const gen_pending = ref<object[]>([]);
-
-const customTabTitles = ref<Record<string, string>>({});
-
-const selected = ref<{ [key: string]: boolean }>({});
-
-function deletea(d: { [key: string]: SimpleImage }, se: { [key: string]: boolean }) {
-  console.log(d, se);
-  function delete_gen() {
-    for (const [key, value] of Object.entries(se)) {
-      if (value) {
-        delete d[key];
-      }
-    }
-  }
-  return delete_gen;
-}
-
-function mp(image: { [key: string]: SimpleImage }) {
-  return dict(Object.entries(image).map(([k, v]) => [k, { src: dataurl(v.data, v.mimeType) }]));
+function onSend(source: "generated" | "blended", target: string) {
+  if (target === "blend" || target === "mix") send(source, target);
 }
 </script>
 
 <template>
   <main>
     <h2>Workspace</h2>
-    <button @click="generate_new_image">GEN</button>
-    <button @click="download_workspace">DOWNLOAD</button>
-    <input v-model="filename" type="text" @input="set_filename" />
+    <button @click="reset">Reset</button>
+    <button @click="download">DOWNLOAD</button>
+    <input v-model="filename" type="text" aria-label="Download filename" />
+    <p v-if="downloadError" role="alert">{{ downloadError }}</p>
 
-    <TabStack :custom-titles="customTabTitles">
+    <TabStack :custom-titles="tabTitles">
       <template #generate>
-        <HorizontalSplitter>
-          <template #left>
-            <div>
-              <ImageGrid v-model="selected" :images="mp(state.data.generated.default.images)">
-                <template v-for="(_, index) in gen_pending" :key="index">
-                  <ComputingIndicator :scale="1.5"></ComputingIndicator>
-                </template>
-              </ImageGrid>
-            </div>
-          </template>
-          <template #right>
-            <button @click="deletea(state.data.generated.default.images, selected)">Delete</button>
-          </template>
-        </HorizontalSplitter>
+        <ResultGallery
+          :gallery="generated"
+          image-label="Generated image"
+          :sends="gallerySends('generated')"
+          @send="onSend('generated', $event)"
+          @delete-selected="deleteSelected('generated')"
+        >
+          <template #action><button @click="generate">GEN</button></template>
+        </ResultGallery>
       </template>
-      <template v-for="(label, index) in array" :key="index" #[index]>{{ label }}</template>
+      <template #studio>
+        <h3>Blend Studio</h3>
+        <p v-if="!materials.length">Select images in Generate or Blend Results, then choose Send to Blend.</p>
+        <p v-else>Run Blend averages these styles and adds an image to Blend Results. Your materials stay here for the next blend.</p>
+        <p>Materials: {{ materials.length }} / {{ maxBlendMaterials }}</p>
+        <ul class="materials">
+          <li v-for="(material, index) in materials" :key="`${material.source}:${material.id}`">
+            <img :src="dataurl(material.image.data, material.image.mimeType)" :alt="`Blend material ${index + 1}`" />
+            <span>{{ material.source === "generated" ? "Generate" : "Blend Results" }}</span>
+            <button :aria-label="`Remove material ${index + 1}`" @click="removeMaterial(material.source, material.id)">Remove</button>
+          </li>
+        </ul>
+        <button :disabled="!materials.length" @click="runBlend">Run Blend</button>
+      </template>
+      <template #results>
+        <ResultGallery
+          :gallery="blended"
+          image-label="Blended image"
+          :sends="gallerySends('blended')"
+          @send="onSend('blended', $event)"
+          @delete-selected="deleteSelected('blended')"
+        />
+        <p v-if="!blended.cells.value.length">Completed blends will appear here after you run Blend in the studio.</p>
+      </template>
+      <template #mixStudio>
+        <h3>Mix Studio</h3>
+        <p v-if="!mixMaterials.length">Select images in Generate or Blend Results, then choose Send to Mix. Order and repeats matter.</p>
+        <p v-else>Run Mix stitches these styles in order and adds a compound image to Mix Results. Materials stay here for the next mix.</p>
+        <p v-if="styleLimit === undefined">Mix is unavailable until the model width is known.</p>
+        <p v-else>Styles: {{ mixMaterials.length }} / {{ styleLimit }}</p>
+        <ul class="materials">
+          <li v-for="(material, index) in mixMaterials" :key="material.key">
+            <img :src="dataurl(material.image.data, material.image.mimeType)" :alt="`Mix style ${index + 1}`" />
+            <span>{{ material.source === "generated" ? "Generate" : "Blend Results" }}</span>
+            <div class="material-actions">
+              <button :disabled="index === 0" :aria-label="`Move style ${index + 1} up`" @click="moveMixMaterial(material.key, -1)">Up</button>
+              <button :disabled="index === mixMaterials.length - 1" :aria-label="`Move style ${index + 1} down`" @click="moveMixMaterial(material.key, 1)">
+                Down
+              </button>
+              <button
+                :disabled="styleLimit === undefined || mixMaterials.length >= styleLimit"
+                :aria-label="`Duplicate style ${index + 1}`"
+                @click="duplicateMixMaterial(material.key)"
+              >
+                Duplicate
+              </button>
+              <button :aria-label="`Remove style ${index + 1}`" @click="removeMixMaterial(material.key)">Remove</button>
+            </div>
+          </li>
+        </ul>
+        <button :disabled="!mixMaterials.length || styleLimit === undefined || mixMaterials.length > styleLimit" @click="runMix">Run Mix</button>
+      </template>
+      <template #mixResults>
+        <ResultGallery :gallery="mixed" image-label="Mixed image" @delete-selected="mixed.deleteSelected()" />
+        <p v-if="!mixed.cells.value.length">Completed mixes will appear here after you run Mix in the studio.</p>
+      </template>
     </TabStack>
   </main>
 </template>
+
+<style scoped>
+.materials {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  list-style: none;
+}
+.materials li {
+  display: grid;
+  justify-items: start;
+  gap: 0.25rem;
+}
+.materials img {
+  width: 6rem;
+  height: 6rem;
+  object-fit: contain;
+}
+.material-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+</style>

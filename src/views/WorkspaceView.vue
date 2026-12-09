@@ -121,9 +121,25 @@ function onSend(source: "generated" | "blended", target: string) {
   if (target === "blend" || target === "mix") send(source, target);
 }
 
+const formatter = new Intl.NumberFormat("us-EN", {
+  style: "percent",
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 0,
+});
+
+function firstBlendMaterial(source: string, id: string, index: number) {
+  for (let i = 0; i < materials.value.length; i++) {
+    const item = materials.value[i];
+    if (item.source === source && item.id === id) {
+      return i === index;
+    }
+  }
+  return true;
+}
+
 function blendShare(source: string, id: string) {
   const count = materials.value.filter((item) => item.source === source && item.id === id).length;
-  return `${count}/${materials.value.length}`;
+  return formatter.format(count / materials.value.length);
 }
 </script>
 
@@ -156,7 +172,7 @@ function blendShare(source: string, id: string) {
           <li v-for="(material, index) in materials" :key="material.key">
             <img :src="dataurl(material.image.data, material.image.mimeType)" :alt="`Blend material ${index + 1}`" />
             <span>{{ material.source === "generated" ? "Generate" : "Blend Results" }}</span>
-            <span>Share {{ blendShare(material.source, material.id) }}</span>
+            <span v-show="firstBlendMaterial(material.source, material.id, index)">Share {{ blendShare(material.source, material.id) }}</span>
             <div class="material-actions">
               <button
                 :disabled="materials.length >= maxReconstructionStyles"

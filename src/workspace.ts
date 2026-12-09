@@ -18,21 +18,21 @@ function isBase64Data(value: unknown): boolean {
   return remainder !== 1 && (remainder === 0 || !data.endsWith("=")) && /^[a-zA-Z0-9+/]+={0,2}$/.test(data);
 }
 
-// Old data.gen entries were typed as ImageData, without a required latent.
-// Validate the stored fields, but keep the entire image (including API metadata).
 export function isWorkspaceImage(value: unknown): value is SimpleImage {
   return (
     isRecord(value) &&
+    isNonBlank(value.model) &&
     isBase64Data(value.data) &&
     typeof value.mimeType === "string" &&
     /^image\/[a-z0-9][a-z0-9!#$&^_.+-]*$/i.test(value.mimeType) &&
     isDimension(value.width) &&
     isDimension(value.height) &&
+    (!Object.hasOwn(value, "label") || value.label === null || typeof value.label === "string") &&
     (!Object.hasOwn(value, "latent") || typeof value.latent === "string")
   );
 }
 
-/** Older generated images can still be displayed and favorited without a usable style. */
+/** A blend material needs one base64 style. */
 export function hasBlendStyle(image: SimpleImage): image is SimpleImage & { style: string } {
   return Object.hasOwn(image, "style") && isBase64Data(image.style);
 }
@@ -91,16 +91,6 @@ function isGroups(value: unknown): value is WorkspaceState["data"]["generated"] 
   return isRecord(value) && Object.hasOwn(value, "default") && Object.values(value).every(isGroup);
 }
 
-function migrateImage(value: unknown, index: number): [string, SimpleImage] {
-  // The snake_case data.gen schema predates the rename to modelId/mimeType.
-  const image = isRecord(value) && !Object.hasOwn(value, "mimeType") ? { ...value, mimeType: value.mime_type } : value;
-  if (!isWorkspaceImage(image)) {
-    throw new Error(`Invalid image at data.gen[${index}].`);
-  }
-  // Arrays had no image keys. Stable, non-numeric keys keep their insertion order.
-  return [`legacy-${index}`, image];
-}
-
 function assertBlended(value: unknown): asserts value is WorkspaceGroup {
   if (!isGroup(value) || !Object.values(value.images).every(hasBlendStyle)) {
     throw new Error("Invalid data.blended: expected a group with valid favorites and a single base64 style on every image.");
@@ -127,20 +117,8 @@ export function parseWorkspace(text: string): WorkspaceState {
   const data = value.data;
   if (Object.hasOwn(data, "blended")) assertBlended(data.blended);
   if (Object.hasOwn(data, "mixed")) assertMixed(data.mixed);
-  if (Object.hasOwn(data, "generated")) {
-    if (Object.hasOwn(data, "gen") || !isNonBlank(value.modelId) || !isGroups(data.generated)) {
-      throw new Error("Invalid workspace: check the model ID, default group, images, and favorites in every group.");
-    }
-    return { ...value, modelId: value.modelId, data: { ...data, generated: data.generated } };
+  if (Object.hasOwn(data, "gen") || !isNonBlank(value.modelId) || !isGroups(data.generated)) {
+    throw new Error("Invalid workspace: check the model ID, default group, images, and favorites in every group.");
   }
-  const { gen, ...otherData } = data;
-  if (!Array.isArray(gen)) {
-    throw new Error("Unsupported workspace format: expected data.generated or a legacy data.gen array.");
-  }
-  const modelId = Object.hasOwn(value, "modelId") ? value.modelId : value.model_id;
-  if (!isNonBlank(modelId)) {
-    throw new Error("Invalid workspace: the model ID must be a non-empty string.");
-  }
-  const images = Object.fromEntries(gen.map(migrateImage));
-  return { ...value, modelId, data: { ...otherData, generated: { default: { images } } } };
+  return { ...value, modelId: value.modelId, data: { ...data, generated: data.generated } };
 }

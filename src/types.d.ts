@@ -18,13 +18,13 @@ export declare global {
   };
 
   type SimpleImage = {
+    model: string;
     data: string;
     mimeType: string;
     width: number;
     height: number;
-    // Older saved workspaces contain the displayable image without latent data.
+    label?: string | null;
     latent?: string;
-    // Imported metadata is preserved as-is; narrow before sending it.
     style?: unknown;
     styles?: unknown;
   };

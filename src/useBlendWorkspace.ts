@@ -1,12 +1,11 @@
 import { computed, type Ref, shallowRef } from "vue";
 import { runModelBlend, runModelGenerate, runModelMix } from "./call";
 import { useGenerationGrid } from "./useGenerationGrid";
-import { hasBlendStyle, mixStyleLimit } from "./workspace";
+import { hasBlendStyle, maxReconstructionStyles, minReconstructionStyles, mixStyleLimit } from "./workspace";
 
 type Source = "generated" | "blended";
 type BlendMaterial = { id: string; source: Source; image: SimpleImage & { style: string } };
 type MixMaterial = { key: string; id: string; source: Source; image: SimpleImage & { style: string } };
-export const maxBlendMaterials = 20;
 
 function newKey() {
   return crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join("-");
@@ -27,8 +26,8 @@ export function useBlendWorkspace(initial: WorkspaceState, modelMaxStyles: Ref<n
       if (!hasBlendStyle(image)) return { additions: [], hint: "An image without a style cannot be sent to Blend." };
       if (!materials.value.some((m) => m.source === source && m.id === id)) additions.push({ id, source, image });
     }
-    if (materials.value.length + additions.length > maxBlendMaterials) {
-      return { additions: [], hint: `Blend accepts up to ${maxBlendMaterials} materials. Remove some or select fewer images.` };
+    if (materials.value.length + additions.length > maxReconstructionStyles) {
+      return { additions: [], hint: `Blend accepts up to ${maxReconstructionStyles} materials. Remove some or select fewer images.` };
     }
     const hint = !additions.length && galleries[source].selected.value.length ? "Already in Blend Studio." : "";
     return { additions, hint };
@@ -107,7 +106,7 @@ export function useBlendWorkspace(initial: WorkspaceState, modelMaxStyles: Ref<n
   }
 
   function runBlend() {
-    if (materials.value.length < 1 || materials.value.length > maxBlendMaterials) return;
+    if (materials.value.length < minReconstructionStyles || materials.value.length > maxReconstructionStyles) return;
     // Capture strings, not gallery IDs: editing the studio or deleting a source must not change a queued request or its retry.
     const styles = materials.value.map((m) => m.image.style);
     blended.submit((signal) => runModelBlend(initial.modelId, styles, undefined, true, signal));
@@ -115,7 +114,7 @@ export function useBlendWorkspace(initial: WorkspaceState, modelMaxStyles: Ref<n
 
   function runMix() {
     const limit = styleLimit.value;
-    if (limit === undefined || mixMaterials.value.length < 1 || mixMaterials.value.length > limit) return;
+    if (limit === undefined || mixMaterials.value.length < minReconstructionStyles || mixMaterials.value.length > limit) return;
     const styles = mixMaterials.value.map((m) => m.image.style);
     mixed.submit((signal) => runModelMix(initial.modelId, styles, undefined, true, signal));
   }

@@ -42,10 +42,14 @@ export function hasMixStyles(image: SimpleImage): image is SimpleImage & { style
   return Array.isArray(image.styles) && image.styles.length > 0 && image.styles.every(isBase64Data);
 }
 
-/** The model list publishes maxStyles. Requests still cannot exceed the reconstruction body limit. */
+/** Blend and Mix both post ReconstructionRequestBody.styles. */
+export const minReconstructionStyles = 1;
+export const maxReconstructionStyles = 20;
+
+/** The model list publishes maxStyles. A request still cannot exceed the reconstruction body limit. */
 export function mixStyleLimit(maxStyles: number | undefined): number | undefined {
-  if (typeof maxStyles !== "number" || !Number.isSafeInteger(maxStyles) || maxStyles < 1) return undefined;
-  return Math.min(maxStyles, 20);
+  if (typeof maxStyles !== "number" || !Number.isSafeInteger(maxStyles) || maxStyles < minReconstructionStyles) return undefined;
+  return Math.min(maxStyles, maxReconstructionStyles);
 }
 
 type ModelSample = { label: string | null; latent: string; style: string; data: string };

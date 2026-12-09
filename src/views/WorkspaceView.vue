@@ -2,7 +2,8 @@
 import { computed, onScopeDispose, ref, watch } from "vue";
 import { getModelsDict } from "../call";
 import { dataurl, now } from "../utils";
-import { maxBlendMaterials, useBlendWorkspace } from "../useBlendWorkspace";
+import { maxReconstructionStyles } from "../workspace";
+import { useBlendWorkspace } from "../useBlendWorkspace";
 import ResultGallery from "../components/ResultGallery.vue";
 import TabStack from "../components/TabStack.vue";
 
@@ -144,7 +145,7 @@ function onSend(source: "generated" | "blended", target: string) {
         <h3>Blend Studio</h3>
         <p v-if="!materials.length">Select images in Generate or Blend Results, then choose Send to Blend.</p>
         <p v-else>Run Blend averages these styles and adds an image to Blend Results. Your materials stay here for the next blend.</p>
-        <p>Materials: {{ materials.length }} / {{ maxBlendMaterials }}</p>
+        <p>Materials: {{ materials.length }} / {{ maxReconstructionStyles }}</p>
         <ul class="materials">
           <li v-for="(material, index) in materials" :key="`${material.source}:${material.id}`">
             <img :src="dataurl(material.image.data, material.image.mimeType)" :alt="`Blend material ${index + 1}`" />

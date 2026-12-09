@@ -232,7 +232,7 @@ function onMixDragEnd(event: DragEvent) {
           Run Mix stitches these styles in order and adds a compound image to Mix Results. Drag a thumbnail to reorder. Materials stay here for the next mix.
         </p>
         <p v-if="styleLimit === undefined">Mix is unavailable until the model list provides a style limit.</p>
-        <p v-else>Styles: {{ mixMaterials.length }} / {{ styleLimit }}</p>
+        <p v-else>Styles: {{ mixMaterials.length }} / {{ styleLimit }} (⇦ left for the big picture, right for texture details ⇨)</p>
         <ul class="materials">
           <li
             v-for="(material, index) in mixMaterials"

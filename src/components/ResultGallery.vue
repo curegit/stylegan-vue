@@ -42,9 +42,12 @@ function toggleFavorite(cell: ReadyCell) {
             <SelectionItem v-model="cell.selected">
               <img :src="dataurl(cell.image.data, cell.image.mimeType)" :alt="`${imageLabel} ${index + 1}`" />
             </SelectionItem>
-            <button :aria-label="cell.favorite ? 'Remove from favorites' : 'Add to favorites'" :aria-pressed="cell.favorite" @click="toggleFavorite(cell)">
-              {{ cell.favorite ? "★" : "☆" }}
-            </button>
+            <div class="image-actions">
+              <button :aria-label="cell.favorite ? 'Remove from favorites' : 'Add to favorites'" :aria-pressed="cell.favorite" @click="toggleFavorite(cell)">
+                {{ cell.favorite ? "★" : "☆" }}
+              </button>
+              <button :aria-label="`Download ${imageLabel} ${index + 1}`" @click="downloadImage(cell, index)">⬇️</button>
+            </div>
           </template>
           <ComputingIndicator v-else-if="cell.status === 'pending'" :scale="1.5" role="status" aria-label="Processing image" />
           <div v-else>
@@ -72,5 +75,9 @@ function toggleFavorite(cell: ReadyCell) {
 .gallery-controls button[aria-pressed="true"] {
   font-weight: bold;
   text-decoration: underline;
+}
+.image-actions {
+  display: flex;
+  gap: 0.25rem;
 }
 </style>

@@ -28,6 +28,7 @@ const {
   duplicateBlendMaterial,
   removeMixMaterial,
   moveMixMaterial,
+  moveMixMaterialTo,
   duplicateMixMaterial,
   deleteSelected,
   runBlend,
@@ -141,6 +142,33 @@ function blendShare(source: string, id: string) {
   const count = materials.value.filter((item) => item.source === source && item.id === id).length;
   return formatter.format(count / materials.value.length);
 }
+
+let mixDragKey = "";
+
+function onMixDragStart(key: string, event: DragEvent) {
+  mixDragKey = key;
+  if (!event.dataTransfer) return;
+  event.dataTransfer.effectAllowed = "move";
+  event.dataTransfer.setData("text/plain", key);
+}
+
+function onMixDragOver(event: DragEvent) {
+  const item = event.currentTarget;
+  if (!(item instanceof HTMLElement) || !mixDragKey || !item.parentElement) return;
+  for (const child of item.parentElement.children) child.classList.remove("dropping");
+  if (item.dataset.key !== mixDragKey) item.classList.add("dropping");
+}
+
+function onMixDrop(index: number) {
+  if (mixDragKey) moveMixMaterialTo(mixDragKey, index);
+  mixDragKey = "";
+}
+
+function onMixDragEnd(event: DragEvent) {
+  const list = event.currentTarget instanceof HTMLElement ? event.currentTarget.closest("ul") : null;
+  list?.querySelectorAll(".dropping").forEach((item) => item.classList.remove("dropping"));
+  mixDragKey = "";
+}
 </script>
 
 <template>
@@ -200,12 +228,27 @@ function blendShare(source: string, id: string) {
       <template #mixStudio>
         <h3>Mix Studio</h3>
         <p v-if="!mixMaterials.length">Select images in Generate or Blend Results, then choose Send to Mix. Order and repeats matter.</p>
-        <p v-else>Run Mix stitches these styles in order and adds a compound image to Mix Results. Materials stay here for the next mix.</p>
+        <p v-else>
+          Run Mix stitches these styles in order and adds a compound image to Mix Results. Drag a thumbnail to reorder. Materials stay here for the next mix.
+        </p>
         <p v-if="styleLimit === undefined">Mix is unavailable until the model list provides a style limit.</p>
         <p v-else>Styles: {{ mixMaterials.length }} / {{ styleLimit }}</p>
         <ul class="materials">
-          <li v-for="(material, index) in mixMaterials" :key="material.key">
-            <img :src="dataurl(material.image.data, material.image.mimeType)" :alt="`Mix style ${index + 1}`" />
+          <li
+            v-for="(material, index) in mixMaterials"
+            :key="material.key"
+            :data-key="material.key"
+            @dragover.prevent="onMixDragOver"
+            @drop.prevent="onMixDrop(index)"
+          >
+            <img
+              class="reorder-handle"
+              draggable="true"
+              :src="dataurl(material.image.data, material.image.mimeType)"
+              :alt="`Mix style ${index + 1}`"
+              @dragstart="onMixDragStart(material.key, $event)"
+              @dragend="onMixDragEnd"
+            />
             <span>{{ material.source === "generated" ? "Generate" : "Blend Results" }}</span>
             <div class="material-actions">
               <button :disabled="index === 0" :aria-label="`Move style ${index + 1} up`" @click="moveMixMaterial(material.key, -1)">Up</button>
@@ -249,6 +292,13 @@ function blendShare(source: string, id: string) {
   width: 6rem;
   height: 6rem;
   object-fit: contain;
+}
+.reorder-handle {
+  cursor: grab;
+}
+.materials li.dropping {
+  outline: 2px solid #333;
+  outline-offset: 2px;
 }
 .material-actions {
   display: flex;

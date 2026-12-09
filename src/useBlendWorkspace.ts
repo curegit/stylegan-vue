@@ -83,13 +83,20 @@ export function useBlendWorkspace(initial: WorkspaceState, modelMaxStyles: Ref<n
     mixMaterials.value = mixMaterials.value.filter((m) => m.key !== key);
   }
 
+  function moveMixMaterialTo(key: string, index: number) {
+    const from = mixMaterials.value.findIndex((m) => m.key === key);
+    if (from < 0 || index < 0 || index >= mixMaterials.value.length || from === index) return;
+    const copy = mixMaterials.value.slice();
+    const [item] = copy.splice(from, 1);
+    // The original target index is still the right slot after removal: moving down lands after it, moving up lands on it.
+    copy.splice(index, 0, item);
+    mixMaterials.value = copy;
+  }
+
   function moveMixMaterial(key: string, delta: -1 | 1) {
     const index = mixMaterials.value.findIndex((m) => m.key === key);
-    const next = index + delta;
-    if (index < 0 || next < 0 || next >= mixMaterials.value.length) return;
-    const copy = mixMaterials.value.slice();
-    [copy[index], copy[next]] = [copy[next], copy[index]];
-    mixMaterials.value = copy;
+    if (index < 0) return;
+    moveMixMaterialTo(key, index + delta);
   }
 
   function duplicateMixMaterial(key: string) {
@@ -150,6 +157,7 @@ export function useBlendWorkspace(initial: WorkspaceState, modelMaxStyles: Ref<n
     duplicateBlendMaterial,
     removeMixMaterial,
     moveMixMaterial,
+    moveMixMaterialTo,
     duplicateMixMaterial,
     deleteSelected,
     runBlend,

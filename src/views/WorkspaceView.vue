@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, watch } from "vue";
+import type { Model } from "../client";
 import { getModelsDict } from "../call";
 import { dataurl, now } from "../utils";
 import { maxReconstructionStyles } from "../workspace";
@@ -10,7 +11,19 @@ import TabStack from "../components/TabStack.vue";
 const props = defineProps<{ state: WorkspaceState }>();
 const emit = defineEmits<{ close: [] }>();
 
+const minPsi = 0.1;
+const maxPsi = 2;
+const psiStep = 0.1;
+
+function quantizePsi(value: number) {
+  const steps = Math.round(value / psiStep);
+  return Math.min(maxPsi, Math.max(minPsi, Math.round(steps * psiStep * 10) / 10));
+}
+
 const modelMaxStyles = ref<number | undefined>(undefined);
+const modelSpec = ref<Model>();
+const psi = ref(1);
+const generateLabel = ref("");
 const {
   generated,
   blended,
@@ -65,6 +78,7 @@ const filename = computed({
 void getModelsDict()
   .then((models) => {
     const model = models[props.state.modelId];
+    modelSpec.value = model;
     modelLabel.value = model?.name || props.state.modelId;
     if (typeof model?.maxStyles === "number") modelMaxStyles.value = model.maxStyles;
   })
@@ -116,6 +130,12 @@ function reset() {
   if (hasWork.value && !window.confirm("Reset this workspace? Unsaved changes and pending generations will be discarded.")) return;
   cancel();
   emit("close");
+}
+
+function runGenerate() {
+  const query: { psi: number; label?: string } = { psi: quantizePsi(psi.value) };
+  if (modelSpec.value?.conditional && generateLabel.value) query.label = generateLabel.value;
+  generate(query);
 }
 
 function onSend(source: "generated" | "blended", target: string) {
@@ -184,11 +204,26 @@ function onMixDragEnd(event: DragEvent) {
         <ResultGallery
           :gallery="generated"
           image-label="Generated image"
+          :npy="['latent', 'style']"
           :sends="gallerySends('generated')"
           @send="onSend('generated', $event)"
           @delete-selected="deleteSelected('generated')"
         >
-          <template #action><button @click="generate">GEN</button></template>
+          <template #action>
+            <label class="generate-option">
+              psi
+              <input v-model.number="psi" type="range" :min="minPsi" :max="maxPsi" :step="psiStep" aria-label="psi" />
+              <span>{{ quantizePsi(psi).toFixed(1) }}</span>
+            </label>
+            <label v-if="modelSpec?.conditional" class="generate-option">
+              label
+              <select v-model="generateLabel" aria-label="Generate label">
+                <option value="">None</option>
+                <option v-for="label in modelSpec.labels ?? []" :key="label" :value="label">{{ label }}</option>
+              </select>
+            </label>
+            <button @click="runGenerate">GEN</button>
+          </template>
         </ResultGallery>
       </template>
       <template #studio>
@@ -219,6 +254,7 @@ function onMixDragEnd(event: DragEvent) {
         <ResultGallery
           :gallery="blended"
           image-label="Blended image"
+          :npy="['style']"
           :sends="gallerySends('blended')"
           @send="onSend('blended', $event)"
           @delete-selected="deleteSelected('blended')"
@@ -304,5 +340,13 @@ function onMixDragEnd(event: DragEvent) {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem;
+}
+.generate-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.generate-option input[type="range"] {
+  width: 8rem;
 }
 </style>

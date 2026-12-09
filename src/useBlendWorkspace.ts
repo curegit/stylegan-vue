@@ -1,5 +1,6 @@
 import { computed, type Ref, shallowRef } from "vue";
 import { runModelBlend, runModelGenerate, runModelMix } from "./call";
+import type { GenerateData } from "./client";
 import { useGenerationGrid } from "./useGenerationGrid";
 import { hasBlendStyle, maxReconstructionStyles, minReconstructionStyles, mixStyleLimit } from "./workspace";
 
@@ -116,8 +117,14 @@ export function useBlendWorkspace(initial: WorkspaceState, modelMaxStyles: Ref<n
     gallery.deleteSelected();
   }
 
-  function generate() {
-    generated.submit((signal) => runModelGenerate(initial.modelId, undefined, undefined, true, signal));
+  function generate(query?: GenerateData["query"]) {
+    // Keep the slider values with this request. Retry must not pick up a later psi or label.
+    const captured = query === undefined ? undefined : { ...query };
+    generated.submit(async (signal) => {
+      const result = await runModelGenerate(initial.modelId, captured, undefined, true, signal);
+      if (!result.data || captured?.psi === undefined) return result;
+      return { ...result, data: { ...result.data, psi: captured.psi } };
+    });
   }
 
   function runBlend() {

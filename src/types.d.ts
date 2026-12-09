@@ -24,6 +24,8 @@ export declare global {
     width: number;
     height: number;
     label?: string | null;
+    /** Truncation used for this generation. The latent array itself does not record it. */
+    psi?: number;
     latent?: string;
     style?: unknown;
     styles?: unknown;

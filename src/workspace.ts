@@ -28,8 +28,13 @@ export function isWorkspaceImage(value: unknown): value is SimpleImage {
     isDimension(value.width) &&
     isDimension(value.height) &&
     (!Object.hasOwn(value, "label") || value.label === null || typeof value.label === "string") &&
+    (!Object.hasOwn(value, "psi") || (typeof value.psi === "number" && Number.isFinite(value.psi))) &&
     (!Object.hasOwn(value, "latent") || typeof value.latent === "string")
   );
+}
+
+export function hasLatent(image: SimpleImage): image is SimpleImage & { latent: string } {
+  return Object.hasOwn(image, "latent") && isBase64Data(image.latent);
 }
 
 /** A blend material needs one base64 style. */

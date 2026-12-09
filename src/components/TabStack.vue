@@ -70,7 +70,7 @@ const clipPathRightId = `clip-path-right-${useId()}`;
 }
 
 :where(.tab-label) {
-  max-width: 180px;
+  max-width: 200px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

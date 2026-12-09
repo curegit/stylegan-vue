@@ -12,14 +12,14 @@ function newKey() {
   return crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join("-");
 }
 
-export function useBlendWorkspace(initial: WorkspaceState, modelWidth: Ref<number | undefined>) {
+export function useBlendWorkspace(initial: WorkspaceState, modelMaxStyles: Ref<number | undefined>) {
   const generated = useGenerationGrid(initial.data.generated.default, "Generation");
   const blended = useGenerationGrid(initial.data.blended, "Blend");
   const mixed = useGenerationGrid(initial.data.mixed, "Mix");
   const galleries = { generated, blended };
   const materials = shallowRef<BlendMaterial[]>([]);
   const mixMaterials = shallowRef<MixMaterial[]>([]);
-  const styleLimit = computed(() => mixStyleLimit(modelWidth.value));
+  const styleLimit = computed(() => mixStyleLimit(modelMaxStyles.value));
 
   function offerBlend(source: Source) {
     const additions: BlendMaterial[] = [];
@@ -39,7 +39,7 @@ export function useBlendWorkspace(initial: WorkspaceState, modelWidth: Ref<numbe
     if (!selected.length) return { additions: [] as MixMaterial[], hint: "" };
     const limit = styleLimit.value;
     if (limit === undefined) {
-      return { additions: [] as MixMaterial[], hint: "Mix needs the model width to compute the style limit." };
+      return { additions: [] as MixMaterial[], hint: "Mix needs the model's style limit from the model list." };
     }
     const additions: MixMaterial[] = [];
     for (const { id, image } of selected) {

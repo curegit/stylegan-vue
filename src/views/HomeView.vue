@@ -8,7 +8,7 @@ import ItemCard from "../components/ThumbnailCard.vue";
 import LoadingIndicator from "../components/LoadingIndicator.vue";
 
 const props = defineProps<{
-  selector: (name: string) => void;
+  selector: (model: Model) => void;
   updater: (state: WorkspaceState) => void;
 }>();
 
@@ -77,7 +77,7 @@ onBeforeUnmount(() => {
     <div v-else>
       <ul class="model-list">
         <li v-for="val in models" :key="val.id">
-          <ItemCard class="model-list-card" :thumbnail="dataurl(val.example, val.mimeType)" @click="() => props.selector(val.id)">
+          <ItemCard class="model-list-card" :thumbnail="dataurl(val.samples[0]?.data ?? '', val.mimeType)" @click="() => props.selector(val)">
             <h3 class="name">{{ val.name }}</h3>
             <div class="description">{{ val.description }} ({{ val.width }}x{{ val.height }})</div>
           </ItemCard>

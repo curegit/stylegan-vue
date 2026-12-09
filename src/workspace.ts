@@ -42,16 +42,31 @@ export function hasMixStyles(image: SimpleImage): image is SimpleImage & { style
   return Array.isArray(image.styles) && image.styles.length > 0 && image.styles.every(isBase64Data);
 }
 
-/**
- * models/ currently omits max style count. Infer it from the published width:
- * 2 ** (maxStyles + 1) === width  →  maxStyles === log2(width) - 1.
- * Cap at the OpenAPI ReconstructionRequestBody maxItems (= 20).
- */
-export function mixStyleLimit(width: number | undefined): number | undefined {
-  if (typeof width !== "number" || !Number.isSafeInteger(width) || width < 4) return undefined;
-  const maxStyles = Math.log2(width) - 1;
-  if (!Number.isInteger(maxStyles) || maxStyles < 1) return undefined;
+/** The model list publishes maxStyles. Requests still cannot exceed the reconstruction body limit. */
+export function mixStyleLimit(maxStyles: number | undefined): number | undefined {
+  if (typeof maxStyles !== "number" || !Number.isSafeInteger(maxStyles) || maxStyles < 1) return undefined;
   return Math.min(maxStyles, 20);
+}
+
+type ModelSample = { label: string | null; latent: string; style: string; data: string };
+
+/** Turn models[].samples into the Generate gallery that a new workspace starts with. */
+export function sampleImages(model: { id: string; mimeType: string; width: number; height: number; samples: ModelSample[] }): Record<string, SimpleImage> {
+  const images: Record<string, SimpleImage> = {};
+  model.samples.forEach((sample, index) => {
+    const image = {
+      model: model.id,
+      mimeType: model.mimeType,
+      width: model.width,
+      height: model.height,
+      data: sample.data,
+      latent: sample.latent,
+      style: sample.style,
+      label: sample.label,
+    };
+    if (isWorkspaceImage(image)) images[`sample-${index}`] = image;
+  });
+  return images;
 }
 
 function isFavorites(value: unknown, images: Record<string, unknown>): value is string[] {

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { shallowRef } from "vue";
+import type { Model } from "./client";
+import { sampleImages } from "./workspace";
 
 import HeaderPart from "./parts/HeaderPart.vue";
 import HomeView from "./views/HomeView.vue";
@@ -12,13 +14,13 @@ function update(newState: WorkspaceState) {
   state.value = newState;
 }
 
-function selectModel(name: string) {
+function selectModel(model: Model) {
   state.value = {
-    modelId: name,
+    modelId: model.id,
     data: {
       generated: {
         default: {
-          images: {},
+          images: sampleImages(model),
         },
       },
     },

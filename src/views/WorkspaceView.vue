@@ -9,15 +9,7 @@ import TabStack from "../components/TabStack.vue";
 const props = defineProps<{ state: WorkspaceState }>();
 const emit = defineEmits<{ close: [] }>();
 
-function fallbackWidth(state: WorkspaceState) {
-  for (const group of [state.data.generated.default, state.data.blended, state.data.mixed]) {
-    const image = Object.values(group?.images ?? {})[0];
-    if (image) return image.width;
-  }
-  return undefined;
-}
-
-const modelWidth = ref<number | undefined>(fallbackWidth(props.state));
+const modelMaxStyles = ref<number | undefined>(undefined);
 const {
   generated,
   blended,
@@ -41,7 +33,7 @@ const {
   snapshot,
   markSaved,
   cancel,
-} = useBlendWorkspace(props.state, modelWidth);
+} = useBlendWorkspace(props.state, modelMaxStyles);
 
 function gallerySends(source: "generated" | "blended") {
   const blend = blendOffers[source].value;
@@ -71,7 +63,7 @@ void getModelsDict()
   .then((models) => {
     const model = models[props.state.modelId];
     modelLabel.value = model?.name || props.state.modelId;
-    if (typeof model?.width === "number") modelWidth.value = model.width;
+    if (typeof model?.maxStyles === "number") modelMaxStyles.value = model.maxStyles;
   })
   .catch(() => {
     /* An offline workspace can still be downloaded using its model ID. */
@@ -176,7 +168,7 @@ function onSend(source: "generated" | "blended", target: string) {
         <h3>Mix Studio</h3>
         <p v-if="!mixMaterials.length">Select images in Generate or Blend Results, then choose Send to Mix. Order and repeats matter.</p>
         <p v-else>Run Mix stitches these styles in order and adds a compound image to Mix Results. Materials stay here for the next mix.</p>
-        <p v-if="styleLimit === undefined">Mix is unavailable until the model width is known.</p>
+        <p v-if="styleLimit === undefined">Mix is unavailable until the model list provides a style limit.</p>
         <p v-else>Styles: {{ mixMaterials.length }} / {{ styleLimit }}</p>
         <ul class="materials">
           <li v-for="(material, index) in mixMaterials" :key="material.key">

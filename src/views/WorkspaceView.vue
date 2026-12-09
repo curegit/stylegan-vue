@@ -4,7 +4,7 @@ import type { Model } from "../client";
 import { getModelsDict } from "../call";
 import { dataurl, now } from "../utils";
 import { maxReconstructionStyles } from "../workspace";
-import { useBlendWorkspace } from "../useBlendWorkspace";
+import { useWorkspace } from "../useWorkspace";
 import ResultGallery from "../components/ResultGallery.vue";
 import TabStack from "../components/TabStack.vue";
 
@@ -49,7 +49,7 @@ const {
   snapshot,
   markSaved,
   cancel,
-} = useBlendWorkspace(props.state, modelMaxStyles);
+} = useWorkspace(props.state, modelMaxStyles);
 
 function gallerySends(source: "generated" | "blended") {
   const blend = blendOffers[source].value;

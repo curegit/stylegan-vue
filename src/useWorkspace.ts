@@ -12,7 +12,7 @@ function newKey() {
   return crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join("-");
 }
 
-export function useBlendWorkspace(initial: WorkspaceState, modelMaxStyles: Ref<number | undefined>) {
+export function useWorkspace(initial: WorkspaceState, modelMaxStyles: Ref<number | undefined>) {
   const generated = useGenerationGrid(initial.data.generated.default, "Generation");
   const blended = useGenerationGrid(initial.data.blended, "Blend");
   const mixed = useGenerationGrid(initial.data.mixed, "Mix");

@@ -49,7 +49,7 @@ export function hasMixStyles(image: SimpleImage): image is SimpleImage & { style
 
 /** Blend and Mix both post ReconstructionRequestBody.styles. */
 export const minReconstructionStyles = 1;
-export const maxReconstructionStyles = 20;
+export const maxReconstructionStyles = 50;
 
 /** The model list publishes maxStyles. A request still cannot exceed the reconstruction body limit. */
 export function mixStyleLimit(maxStyles: number | undefined): number | undefined {

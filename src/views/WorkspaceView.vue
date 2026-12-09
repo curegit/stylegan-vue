@@ -25,6 +25,7 @@ const {
   generate,
   send,
   removeMaterial,
+  duplicateBlendMaterial,
   removeMixMaterial,
   moveMixMaterial,
   duplicateMixMaterial,
@@ -119,6 +120,11 @@ function reset() {
 function onSend(source: "generated" | "blended", target: string) {
   if (target === "blend" || target === "mix") send(source, target);
 }
+
+function blendShare(source: string, id: string) {
+  const count = materials.value.filter((item) => item.source === source && item.id === id).length;
+  return `${count}/${materials.value.length}`;
+}
 </script>
 
 <template>
@@ -144,13 +150,23 @@ function onSend(source: "generated" | "blended", target: string) {
       <template #studio>
         <h3>Blend Studio</h3>
         <p v-if="!materials.length">Select images in Generate or Blend Results, then choose Send to Blend.</p>
-        <p v-else>Run Blend averages these styles and adds an image to Blend Results. Your materials stay here for the next blend.</p>
+        <p v-else>Run Blend averages these styles and adds an image to Blend Results. Duplicate a material to give it a larger share.</p>
         <p>Materials: {{ materials.length }} / {{ maxReconstructionStyles }}</p>
         <ul class="materials">
-          <li v-for="(material, index) in materials" :key="`${material.source}:${material.id}`">
+          <li v-for="(material, index) in materials" :key="material.key">
             <img :src="dataurl(material.image.data, material.image.mimeType)" :alt="`Blend material ${index + 1}`" />
             <span>{{ material.source === "generated" ? "Generate" : "Blend Results" }}</span>
-            <button :aria-label="`Remove material ${index + 1}`" @click="removeMaterial(material.source, material.id)">Remove</button>
+            <span>Share {{ blendShare(material.source, material.id) }}</span>
+            <div class="material-actions">
+              <button
+                :disabled="materials.length >= maxReconstructionStyles"
+                :aria-label="`Duplicate material ${index + 1}`"
+                @click="duplicateBlendMaterial(material.key)"
+              >
+                Duplicate
+              </button>
+              <button :aria-label="`Remove material ${index + 1}`" @click="removeMaterial(material.key)">Remove</button>
+            </div>
           </li>
         </ul>
         <button :disabled="!materials.length" @click="runBlend">Run Blend</button>

@@ -4,7 +4,7 @@ import { useGenerationGrid } from "./useGenerationGrid";
 import { hasBlendStyle, maxReconstructionStyles, minReconstructionStyles, mixStyleLimit } from "./workspace";
 
 type Source = "generated" | "blended";
-type BlendMaterial = { id: string; source: Source; image: SimpleImage & { style: string } };
+type BlendMaterial = { key: string; id: string; source: Source; image: SimpleImage & { style: string } };
 type MixMaterial = { key: string; id: string; source: Source; image: SimpleImage & { style: string } };
 
 function newKey() {
@@ -24,12 +24,12 @@ export function useBlendWorkspace(initial: WorkspaceState, modelMaxStyles: Ref<n
     const additions: BlendMaterial[] = [];
     for (const { id, image } of galleries[source].selected.value) {
       if (!hasBlendStyle(image)) return { additions: [], hint: "An image without a style cannot be sent to Blend." };
-      if (!materials.value.some((m) => m.source === source && m.id === id)) additions.push({ id, source, image });
+      if (!materials.value.some((m) => m.source === source && m.id === id)) additions.push({ key: newKey(), id, source, image });
     }
     if (materials.value.length + additions.length > maxReconstructionStyles) {
       return { additions: [], hint: `Blend accepts up to ${maxReconstructionStyles} materials. Remove some or select fewer images.` };
     }
-    const hint = !additions.length && galleries[source].selected.value.length ? "Already in Blend Studio." : "";
+    const hint = !additions.length && galleries[source].selected.value.length ? "Already in Blend Studio. Use Duplicate to give it more weight." : "";
     return { additions, hint };
   }
 
@@ -67,8 +67,16 @@ export function useBlendWorkspace(initial: WorkspaceState, modelMaxStyles: Ref<n
     if (additions.length) materials.value = [...materials.value, ...additions];
   }
 
-  function removeMaterial(source: Source, id: string) {
-    materials.value = materials.value.filter((m) => m.source !== source || m.id !== id);
+  function removeMaterial(key: string) {
+    materials.value = materials.value.filter((m) => m.key !== key);
+  }
+
+  function duplicateBlendMaterial(key: string) {
+    if (materials.value.length >= maxReconstructionStyles) return;
+    const index = materials.value.findIndex((m) => m.key === key);
+    if (index < 0) return;
+    const copy = { ...materials.value[index], key: newKey() };
+    materials.value = [...materials.value.slice(0, index + 1), copy, ...materials.value.slice(index + 1)];
   }
 
   function removeMixMaterial(key: string) {
@@ -139,6 +147,7 @@ export function useBlendWorkspace(initial: WorkspaceState, modelMaxStyles: Ref<n
     generate,
     send,
     removeMaterial,
+    duplicateBlendMaterial,
     removeMixMaterial,
     moveMixMaterial,
     duplicateMixMaterial,
